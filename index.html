@@ -3873,7 +3873,7 @@ function rcptHTML(d,o){
   return `<div class="rc-page">
     <div class="rc-top">
       <div></div>
-      <div class="rc-meta">No. <b>${esc(d.no)}</b><br>発行日　${jDate(o.issueDate||fkToday(),true)}</div>
+      <div class="rc-meta">No. <b>${esc(d.no)}</b><br>領収日　${jDate(d.ciDate||o.issueDate||fkToday(),true)}</div>
     </div>
     <div class="rc-title"><div class="t1">領収書 兼 ご宿泊明細書</div><div class="t2">鹿児島ふっこう応援割 適用</div></div>
     <div class="rc-to">${esc(d.addressee)}<span>様</span></div>

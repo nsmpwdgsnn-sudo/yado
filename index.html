@@ -3509,7 +3509,7 @@ function syncBannerDismiss(){/* 廃止 - 自動同期に変更 */}
 // ===== 鹿児島ふっこう応援割：領収書 兼 ご宿泊明細書 =====
 // ===================================================================
 // ・宿直割引（宿への直接予約）用。予約の保存時に帳票の内容を作り、予約を変えれば作り直す。
-// ・印刷／PDF保存した時点を「発行」として記録（発行記録）。発行後に内容が変わって再出力すると「再発行」。
+// ・印刷／PDF保存した時点を「発行」として記録（発行記録）。発行後に内容が変わって再出力すると訂正版の記録を追加（「再発行」の印は付けず、発行日＝領収日は初回のまま）。
 // ・発行記録はPDFではなく発行時の内容（小さなデータ）を保存し、いつでも同じ帳票を作り直せる。
 //   予約データとは別枠（Supabase の id=2 の行）に保存し、削除機能は持たない（2032/3/31まで保管）。
 const FK={
@@ -3851,6 +3851,8 @@ function rcptStatus(b){
   const last=recs[recs.length-1];
   return {state:last.hash===rcptHash(buildRcptData(b))?'issued':'changed',recs,last};
 }
+// 領収日＝最初に発行した日。内容を訂正して出し直しても日付は変えない（既存の記録にも適用）
+function rcptFirstDate(recs){return (recs&&recs[0]&&recs[0].issueDate)||fkToday();}
 function rcptFileStem(d){
   const nm=(d.addressee||d.nameKana||'').replace(/[\\\/:*?"<>|\s　]/g,'');
   return `${d.no}_領収書兼明細書_${nm}`;
@@ -3870,7 +3872,7 @@ function rcptHTML(d,o){
   const taxStamp=c.a5>=50000?'<div class="rc-stamp-tax">収入印紙<br>貼付欄</div>':'';
   return `<div class="rc-page">
     <div class="rc-top">
-      <div>${o.reissue?'<div class="rc-reissue">再発行</div>':''}</div>
+      <div></div>
       <div class="rc-meta">No. <b>${esc(d.no)}</b><br>発行日　${jDate(o.issueDate||fkToday(),true)}</div>
     </div>
     <div class="rc-title"><div class="t1">領収書 兼 ご宿泊明細書</div><div class="t2">鹿児島ふっこう応援割 適用</div></div>
@@ -3926,7 +3928,7 @@ function issueRcpt(r,forceReissue){
   const last=recs[recs.length-1];
   if(last&&last.hash===h&&!forceReissue)return last;
   const rec={rid:uid+'_'+(recs.length+1)+'_'+Date.now().toString(36),uid,no:d.no,seq:recs.length+1,reissue:recs.length>0,
-    issuedAt:new Date().toISOString(),issueDate:fkToday(),hash:h,data:d};
+    issuedAt:new Date().toISOString(),issueDate:(recs[0]&&recs[0].issueDate)||fkToday(),hash:h,data:d};
   rcptArchive.push(rec);saveRcptLocal();pushRcptArchive();
   return rec;
 }
@@ -4051,30 +4053,30 @@ function currentRcptView(){
   const recs=rcptRecordsOf(b.uid);
   if(rvState.viewRid){
     const rec=recs.find(x=>x.rid===rvState.viewRid);
-    if(rec)return {r,b,recs,archived:rec,data:rec.data,opts:{issueDate:rec.issueDate,reissue:rec.reissue}};
+    if(rec)return {r,b,recs,archived:rec,data:rec.data,opts:{issueDate:rcptFirstDate(recs)}};
   }
   const d=buildRcptData(b);const h=rcptHash(d);
   const last=recs[recs.length-1];
   const forceRe=document.getElementById('rvReissue').checked;
   if(last&&last.hash===h){
-    if(!forceRe)return {r,b,recs,same:last,data:last.data,opts:{issueDate:last.issueDate,reissue:last.reissue}};
-    return {r,b,recs,draft:true,forceReissue:true,data:d,opts:{issueDate:fkToday(),reissue:true}};
+    if(!forceRe)return {r,b,recs,same:last,data:last.data,opts:{issueDate:rcptFirstDate(recs)}};
+    return {r,b,recs,draft:true,forceReissue:true,data:d,opts:{issueDate:rcptFirstDate(recs)}};
   }
-  return {r,b,recs,draft:true,data:d,opts:{issueDate:fkToday(),reissue:recs.length>0}};
+  return {r,b,recs,draft:true,data:d,opts:{issueDate:rcptFirstDate(recs)}};
 }
 function refreshRcptViewer(){
   const v=currentRcptView();if(!v){closeRcptViewer();return;}
   document.getElementById('rvTitle').textContent='No.'+v.data.no+'　'+v.data.addressee+' 様';
-  document.getElementById('rvReissueWrap').style.display=(v.recs.length&&!v.archived)?'flex':'none';
+  document.getElementById('rvReissueWrap').style.display='none'; // 再発行の印は使わない
   let info='';
-  if(v.archived)info=`📁 過去の発行記録を表示中（${jDate(v.archived.issueDate,true)}発行${v.archived.reissue?'・再発行':''}）。この内容のまま印刷・PDF化できます。`;
+  if(v.archived)info=`📁 過去の発行記録を表示中（${jDate(v.archived.issuedAt?v.archived.issuedAt.slice(0,10):v.archived.issueDate,true)}出力${v.archived.reissue?'・訂正':''}）。この内容のまま印刷・PDF化できます（発行日は初回の${jDate(rcptFirstDate(v.recs),true)}）。`;
   else if(v.forceReissue)info='🔁 「再発行」として出力します（今日の日付で新しい発行記録を作ります）。';
-  else if(v.same)info=`✅ 発行済み（${jDate(v.same.issueDate,true)}）。印刷・PDFは同じ発行として扱います。紛失などで出し直すときは「再発行として出力」にチェック。`;
-  else if(v.recs.length)info='✏️ 前回の発行から内容が変わっています。印刷またはPDF保存すると「再発行」として記録されます。';
+  else if(v.same)info=`✅ 発行済み（発行日 ${jDate(rcptFirstDate(v.recs),true)}）。何度印刷・PDF化しても同じ領収書として出力されます。`;
+  else if(v.recs.length)info=`✏️ 前回の発行から内容が変わっています。印刷またはPDF保存すると訂正版として記録されます（「再発行」の印は付かず、発行日は初回の${jDate(rcptFirstDate(v.recs),true)}のままです）。`;
   else info='📝 まだ発行していません。印刷またはPDF保存した時点で「発行」として記録されます（記録は2032年3月31日まで保管）。';
   if(v.recs.length){
     info+='<br>発行履歴：<button class="'+(!rvState.viewRid?'on':'')+'" onclick="rvView(null)">現在の内容</button>'
-      +v.recs.map(x=>`<button class="${rvState.viewRid===x.rid?'on':''}" onclick="rvView('${escAttr(x.rid)}')">${jDate(x.issueDate)} ${x.reissue?'再発行':'初回'}</button>`).join('');
+      +v.recs.map(x=>`<button class="${rvState.viewRid===x.rid?'on':''}" onclick="rvView('${escAttr(x.rid)}')">${jDate(x.issuedAt?x.issuedAt.slice(0,10):x.issueDate)} ${x.reissue?'訂正':'初回'}</button>`).join('');
   }
   if(_lastPdfFile)info+=`<br>📄 PDFができました → <button class="on" onclick="rcptShareLast()">📤 共有・保存する</button>`;
   document.getElementById('rvInfo').innerHTML=info;
@@ -4096,7 +4098,7 @@ function rcptForOutput(){
   if(v.archived)return {data:v.data,opts:v.opts};
   const rec=issueRcpt(v.r,!!v.forceReissue);
   document.getElementById('rvReissue').checked=false;
-  return {data:rec.data,opts:{issueDate:rec.issueDate,reissue:rec.reissue}};
+  return {data:rec.data,opts:{issueDate:rcptFirstDate(rcptRecordsOf(rec.uid))}};
 }
 function rcptPrint(){
   const o=rcptForOutput();if(!o)return;
@@ -4180,7 +4182,7 @@ function renderFukkoBadge(){
 function fkIssueTag(b){
   const s=rcptStatus(b);
   if(s.state==='issued')return '<span class="fk-tag iss">🧾 発行済</span>';
-  if(s.state==='changed')return '<span class="fk-tag due">✏️ 内容変更・未再発行</span>';
+  if(s.state==='changed')return '<span class="fk-tag due">✏️ 内容変更・未出力</span>';
   return '<span class="fk-tag" style="background:#f5f0e8;color:var(--ink2)">未発行</span>';
 }
 function fkRowHTML(x,withReport){

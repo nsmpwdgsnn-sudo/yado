@@ -192,6 +192,7 @@ body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--ink)
       <div class="fg"><label class="fl">支払日</label><input class="fi" id="setPayDay"></div>
       <div class="fg"><label class="fl">タップ時の開始時刻（初期値）</label><input class="fi" id="setDefStart" type="time"></div>
       <div class="fg"><label class="fl">タップ時の終了時刻（初期値）</label><input class="fi" id="setDefEnd" type="time"></div>
+      <div class="fg"><label class="fl">印刷の用紙サイズ</label><select class="fsel" id="setPaper"><option value="A4">A4（縦）</option><option value="auto">プリンターの設定に従う</option></select></div>
     </div>
     <button class="btn btn-gold" onclick="saveSettings()" style="width:100%;justify-content:center;margin-top:6px">💾 保存</button>
   </div>
@@ -258,7 +259,7 @@ const SUPABASE_TABLE='kinmu2_data';
 const STAFF_COLORS=['#c8a060','#6b9e78','#6b8cae','#b4708a','#a88a5a','#7a8b99','#a06b6b','#6ba0a0'];
 
 let staffList=[{id:'A',name:'スタッフA',hourlyWage:1050},{id:'B',name:'スタッフB',hourlyWage:1050}];
-let settings={transportFee:500,bathFee:1000,closeDay:'end',payDay:'翌月初勤務日',defStart:'08:00',defEnd:'12:00'};
+let settings={transportFee:500,bathFee:1000,closeDay:'end',payDay:'翌月初勤務日',defStart:'08:00',defEnd:'12:00',paper:'A4'};
 let records=[];
 let deletedRecords=[];
 let history=[];
@@ -468,7 +469,7 @@ async function makeSlipImages(staffId){
   const box=document.getElementById('shareImgs');box.innerHTML='';
   try{
     for(const el of cards){
-      const cv=await html2canvas(el,{scale:3,backgroundColor:'#ffffff',ignoreElements:n=>n.classList&&n.classList.contains('force-hide-print')});
+      const cv=toA4Canvas(await html2canvas(el,{scale:3,backgroundColor:'#ffffff',ignoreElements:n=>n.classList&&n.classList.contains('force-hide-print')}));
       const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
       const nm=((el.querySelector('.ps-name')||{}).textContent||'明細')+'_'+cy+'-'+pad(cm)+'.png';
       shareFiles.push(new File([blob],nm,{type:'image/png'}));
@@ -488,7 +489,28 @@ function doShare(){
     alert('この環境では共有メニューを開けません。画像を長押しして「写真に追加」などで保存してください。');
   }
 }
+// 印刷用紙サイズ（@page）を設定に合わせて切り替える
+function applyPaper(){
+  let st=document.getElementById('paperStyle');
+  if(!st){st=document.createElement('style');st.id='paperStyle';document.head.appendChild(st);}
+  st.textContent=(settings.paper||'A4')==='A4'
+    ?'@media print{@page{size:A4 portrait;margin:15mm}.print-area{width:180mm}}'
+    :'';
+}
+// 明細画像をA4の縦長の白い紙に載せる（共有メニューからの印刷用）
+function toA4Canvas(cv){
+  if((settings.paper||'A4')!=='A4')return cv;
+  const margin=Math.round(cv.width*0.06);
+  const w=cv.width+margin*2;
+  const h=Math.max(Math.round(w*297/210),cv.height+margin*2);
+  const out=document.createElement('canvas');out.width=w;out.height=h;
+  const ctx=out.getContext('2d');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);
+  ctx.drawImage(cv,margin,margin);
+  return out;
+}
 function printOne(staffId){
+  applyPaper();
   // ホーム画面から起動したアプリ（iPhone）では印刷命令が効かないため、画像＋共有メニュー方式にする
   if(isStandalone()){makeSlipImages(staffId);return;}
   if(staffId){
@@ -510,6 +532,7 @@ function renderSettingsUI(){
   document.getElementById('setPayDay').value=settings.payDay;
   document.getElementById('setDefStart').value=settings.defStart||'08:00';
   document.getElementById('setDefEnd').value=settings.defEnd||'12:00';
+  document.getElementById('setPaper').value=settings.paper||'A4';
   document.getElementById('stfList').innerHTML=staffList.map((s,i)=>`
     <div class="stf-row">
       <div class="stf-dot" style="background:${staffColor(s.id)}"></div>
@@ -542,6 +565,8 @@ function saveSettings(){
   settings.payDay=document.getElementById('setPayDay').value;
   settings.defStart=document.getElementById('setDefStart').value||'08:00';
   settings.defEnd=document.getElementById('setDefEnd').value||'12:00';
+  settings.paper=document.getElementById('setPaper').value||'A4';
+  applyPaper();
   persistAndSync();
   showToast('✅ 設定を保存しました');
 }
@@ -677,6 +702,7 @@ function restoreFromFile(ev){
 // ===== 初期化 =====
 function init(){
   loadLocal();
+  applyPaper();
   const n=new Date();cy=n.getFullYear();cm=n.getMonth()+1;
   renderCalendar();
   setSync(localStorage.getItem('kinmu2_ts')?'ok':'offline');

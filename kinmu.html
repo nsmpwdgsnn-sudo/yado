@@ -22,7 +22,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Shippori+Mincho:wght@400;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -55,9 +54,9 @@ body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--ink)
 /* カレンダー */
 .cnav{display:flex;align-items:center;gap:10px;margin-bottom:12px;justify-content:center}
 .mlabel{font-family:'Shippori Mincho',serif;font-size:18px;font-weight:700;min-width:130px;text-align:center}
-.cwd{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:4px}
+.cwd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:4px}
 .cwd div{text-align:center;font-size:10px;color:var(--ink2);font-weight:700;padding:2px 0}
-.cgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cday{background:var(--paper);border:1.5px solid var(--border);border-radius:7px;min-height:74px;padding:4px;cursor:pointer;position:relative;transition:background .1s}
 .cday:hover{background:#fffbe8}
 .cday.out{background:transparent;border-color:transparent;cursor:default}
@@ -99,6 +98,12 @@ body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--ink)
 .ps-total{display:flex;justify-content:flex-end;gap:18px;font-size:12px;padding-top:6px;flex-wrap:wrap}
 .ps-total b{font-size:15px;color:var(--red)}
 .ps-empty{font-size:12px;color:var(--ink3);padding:12px 0;text-align:center}
+
+/* 仕事内容 */
+.tchips{display:flex;flex-wrap:wrap;margin-bottom:6px;min-height:6px}
+.tchip{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1.5px solid var(--border2);border-radius:16px;padding:4px 6px 4px 10px;font-size:13px;margin:0 6px 6px 0}
+.tchip button{border:none;background:none;color:var(--ink2);font-size:16px;line-height:1;padding:0 4px;cursor:pointer}
+.tdetail{margin-top:2px;font-size:9px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere;padding-right:2px}
 
 /* スタッフ設定 */
 .stf-row{display:flex;gap:8px;align-items:center;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border)}
@@ -199,6 +204,13 @@ body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--ink)
   </div>
 
   <div class="card">
+    <div class="ttl">🧹 仕事内容リスト</div>
+    <div class="fg"><label class="fl">客室番号（空白かカンマで区切る）</label><input class="fi" id="setRooms" placeholder="305 306 307 ..."></div>
+    <div class="fg"><label class="fl">その他の仕事内容（1行に1つ）</label><textarea class="fi" id="setTaskItems" rows="5" style="resize:vertical"></textarea></div>
+    <button class="btn btn-gold" onclick="saveTaskLists()" style="width:100%;justify-content:center;margin-top:2px">💾 保存</button>
+  </div>
+
+  <div class="card">
     <div class="ttl">📤 バックアップ</div>
     <button class="btn btn-out" onclick="downloadBackup()" style="width:100%;justify-content:center;margin-bottom:8px">📤 JSONダウンロード</button>
     <input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restoreFromFile(event)">
@@ -219,11 +231,10 @@ body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--ink)
       <div class="fg"><label class="fl">交通費</label><select class="fsel" id="qTransport" onchange="updatePreview()"><option value="1">あり</option><option value="0">なし</option></select></div>
       <div class="fg"><label class="fl">お風呂掃除</label><select class="fsel" id="qBath" onchange="updatePreview()"><option value="0">なし</option><option value="1">あり（+手当）</option></select></div>
     </div>
-    <div class="fr2">
-      <div class="fg"><label class="fl">その他手当（内容）</label><input class="fi" id="qExtraName" list="extraNames" placeholder="例：電池処分" oninput="updatePreview()"></div>
-      <div class="fg"><label class="fl">その他手当（金額）</label><input class="fi" id="qExtraAmt" type="number" inputmode="numeric" placeholder="0" oninput="updatePreview()"></div>
+    <div class="fg"><label class="fl">仕事内容（複数選べます・給与には影響しません）</label>
+      <div class="tchips" id="qTaskChips"></div>
+      <select class="fsel" id="qTaskSel" onchange="addTaskFromSel()"></select>
     </div>
-    <datalist id="extraNames"></datalist>
     <div class="fg"><label class="fl">備考</label><input class="fi" id="qMemo" placeholder="任意"></div>
     <div class="preview" id="qPreview"></div>
     <div class="mact">
@@ -237,7 +248,7 @@ body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--ink)
 <!-- 明細画像モーダル（ホーム画面アプリ用の印刷代替） -->
 <div class="ov" id="shareMod">
   <div class="modal">
-    <div class="mttl">🖨️ 給与明細（A4・PDF）</div>
+    <div class="mttl">🖨️ 給与明細（画像）</div>
     <div style="font-size:11px;color:var(--ink2);margin-bottom:10px;line-height:1.7">下の「共有／プリント」を押し、メニューから<strong>「プリント」</strong>（または「ファイルに保存」「LINE」など）を選んでください。</div>
     <div id="shareImgs" style="max-height:52vh;overflow-y:auto"></div>
     <div class="mact">
@@ -265,13 +276,16 @@ const SUPABASE_TABLE='kinmu2_data';
 const STAFF_COLORS=['#c8a060','#6b9e78','#6b8cae','#b4708a','#a88a5a','#7a8b99','#a06b6b','#6ba0a0'];
 
 let staffList=[{id:'A',name:'スタッフA',hourlyWage:1050},{id:'B',name:'スタッフB',hourlyWage:1050}];
-let settings={transportFee:500,bathFee:1000,closeDay:'end',payDay:'翌月初勤務日',defStart:'08:00',defEnd:'12:00',paper:'A4'};
+let settings={transportFee:500,bathFee:1000,closeDay:'end',payDay:'翌月初勤務日',defStart:'08:00',defEnd:'12:00',paper:'A4',
+  rooms:['305','306','307','308','309','500','501','502','503','505','506','507','508','509'],
+  taskItems:['大風呂掃除','シーツタタミ','洗濯']};
 let records=[];
 let deletedRecords=[];
 let history=[];
 let cy,cm; // 表示中の年月（cm:1-12）
 let editingId=null,quickDate=null;
 let lastStaffId=null;
+let qTasks=[]; // 入力中の記録の仕事内容
 
 // ===== ユーティリティ =====
 function pad(n){return String(n).padStart(2,'0');}
@@ -296,8 +310,7 @@ function calcRecord(r){
   const wage=Math.round(hours*(st.hourlyWage||0));
   const transportFee=r.transport?settings.transportFee:0;
   const bathFee=r.bath?settings.bathFee:0;
-  const extraFee=parseInt(r.extraAmt)||0;
-  return {hours,wage,transportFee,bathFee,extraFee,total:wage+transportFee+bathFee+extraFee};
+  return {hours,wage,transportFee,bathFee,total:wage+transportFee+bathFee};
 }
 
 // ===== タブ =====
@@ -333,7 +346,11 @@ function renderCalendar(){
     const wd=new Date(cy,cm-1,d).getDay();
     const recs=records.filter(r=>r.date===ds);
     let cls='cday'+(wd===0?' sun':wd===6?' sat':'')+(ds===todayStr?' tod':'');
-    let chips=recs.map(r=>`<span class="chip" style="background:${staffColor(r.staffId)}" onclick="event.stopPropagation();openEdit('${r.id}')">${getStaff(r.staffId).name.slice(0,4)} ${fmtHours(calcHours(r.start,r.end)).replace('時間','h').replace('分','m')}</span>`).join('');
+    let chips=recs.map(r=>{
+      const tk=Array.isArray(r.tasks)?r.tasks:[];
+      const det=tk.length?`<div class="tdetail">${tk.map(t=>esc(t.replace(/号室$/,''))).join('・')}</div>`:'';
+      return `<div onclick="event.stopPropagation();openEdit('${r.id}')" style="margin-top:2px"><span class="chip" style="background:${staffColor(r.staffId)}">${getStaff(r.staffId).name.slice(0,4)} ${fmtHours(calcHours(r.start,r.end)).replace('時間','h').replace('分','m')}</span>${det}</div>`;
+    }).join('');
     html+=`<div class="${cls}" onclick="openQuickAdd('${ds}')"><div class="dn">${d}</div>${chips}<span class="cadd">＋</span></div>`;
   }
   grid.innerHTML=html;
@@ -355,6 +372,34 @@ function renderMonthSummary(){
   el.innerHTML=html;
 }
 
+// ===== 仕事内容 =====
+function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderTaskSelect(){
+  const rooms=(settings.rooms||[]).map(n=>`<option value="${esc(n)}号室">${esc(n)}号室</option>`).join('');
+  const others=(settings.taskItems||[]).map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+  document.getElementById('qTaskSel').innerHTML='<option value="">＋ 仕事内容を選んで追加...</option>'+
+    (others?`<optgroup label="作業">${others}</optgroup>`:'')+
+    (rooms?`<optgroup label="客室">${rooms}</optgroup>`:'');
+}
+function renderTaskChips(){
+  document.getElementById('qTaskChips').innerHTML=qTasks.map((t,i)=>`<span class="tchip">${esc(t)}<button type="button" onclick="removeTask(${i})" aria-label="削除">×</button></span>`).join('');
+}
+function addTaskFromSel(){
+  const sel=document.getElementById('qTaskSel');
+  const v=sel.value;
+  if(v&&!qTasks.includes(v)){qTasks.push(v);renderTaskChips();}
+  sel.value='';
+}
+function removeTask(i){qTasks.splice(i,1);renderTaskChips();}
+function saveTaskLists(){
+  const rooms=document.getElementById('setRooms').value.split(/[\s,、，]+/).map(x=>x.trim().replace(/号室$/,'')).filter(Boolean);
+  const items=document.getElementById('setTaskItems').value.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  settings.rooms=[...new Set(rooms)];
+  settings.taskItems=[...new Set(items)];
+  persistAndSync();
+  showToast('✅ 仕事内容リストを保存しました');
+}
+
 // ===== クイック入力 =====
 function openQuickAdd(ds){
   editingId=null;quickDate=ds;
@@ -368,9 +413,7 @@ function openQuickAdd(ds){
   document.getElementById('qTransport').value='1';
   document.getElementById('qBath').value='0';
   document.getElementById('qMemo').value='';
-  document.getElementById('qExtraName').value='';
-  document.getElementById('qExtraAmt').value='';
-  fillExtraNames();
+  qTasks=[];renderTaskSelect();renderTaskChips();
   updatePreview();
   document.getElementById('quickMod').classList.add('on');
 }
@@ -386,27 +429,19 @@ function openEdit(id){
   document.getElementById('qTransport').value=r.transport?'1':'0';
   document.getElementById('qBath').value=r.bath?'1':'0';
   document.getElementById('qMemo').value=r.memo||'';
-  document.getElementById('qExtraName').value=r.extraName||'';
-  document.getElementById('qExtraAmt').value=r.extraAmt||'';
-  fillExtraNames();
+  qTasks=Array.isArray(r.tasks)?[...r.tasks]:[];renderTaskSelect();renderTaskChips();
   updatePreview();
   document.getElementById('quickMod').classList.add('on');
-}
-function fillExtraNames(){
-  const names=[...new Set(records.map(r=>(r.extraName||'').trim()).filter(Boolean))];
-  document.getElementById('extraNames').innerHTML=names.map(n=>`<option value="${n.replace(/"/g,'&quot;')}">`).join('');
 }
 function closeQuick(){document.getElementById('quickMod').classList.remove('on');editingId=null;}
 function updatePreview(){
   const staffId=document.getElementById('qStaff').value;
   const start=document.getElementById('qStart').value,end=document.getElementById('qEnd').value;
   const transport=document.getElementById('qTransport').value==='1',bath=document.getElementById('qBath').value==='1';
-  const extraName=document.getElementById('qExtraName').value.trim(),extraAmt=document.getElementById('qExtraAmt').value;
-  const c=calcRecord({staffId,start,end,transport,bath,extraAmt});
+  const c=calcRecord({staffId,start,end,transport,bath});
   document.getElementById('qPreview').innerHTML=
     `勤務時間: <strong>${fmtHours(c.hours)}</strong>　時給計: <strong>${c.wage.toLocaleString()}円</strong><br>`+
     `交通費: ${c.transportFee.toLocaleString()}円　お風呂: ${c.bathFee.toLocaleString()}円　`+
-    (c.extraFee?`${(extraName||'その他手当').replace(/</g,'&lt;')}: ${c.extraFee.toLocaleString()}円　`:'')+
     `合計: <strong style="color:var(--red)">${c.total.toLocaleString()}円</strong>`;
 }
 function saveRecord(){
@@ -421,8 +456,7 @@ function saveRecord(){
     transport:document.getElementById('qTransport').value==='1',
     bath:document.getElementById('qBath').value==='1',
     memo:document.getElementById('qMemo').value.trim(),
-    extraName:document.getElementById('qExtraName').value.trim(),
-    extraAmt:parseInt(document.getElementById('qExtraAmt').value)||0
+    tasks:[...qTasks]
   };
   if(editingId){
     pushSnapshot('編集前：'+quickDate);
@@ -453,15 +487,12 @@ function renderPayslip(){
   let html='';
   staffList.forEach(s=>{
     const rs=records.filter(r=>r.staffId===s.id&&r.date.startsWith(ym)).sort((a,b)=>a.date.localeCompare(b.date));
-    let hours=0,wage=0,transportFee=0,bathFee=0,extraFee=0,total=0;
-    const extraByName={};
+    let hours=0,wage=0,transportFee=0,bathFee=0,total=0;
     let rows='';
     rs.forEach(r=>{
       const c=calcRecord(r);
-      hours+=c.hours;wage+=c.wage;transportFee+=c.transportFee;bathFee+=c.bathFee;extraFee+=c.extraFee;total+=c.total;
-      const en=(r.extraName||'その他').replace(/</g,'&lt;');
-      if(c.extraFee)extraByName[en]=(extraByName[en]||0)+c.extraFee;
-      rows+=`<tr><td>${r.date.slice(5).replace('-','/')}</td><td>${r.start}〜${r.end}</td><td>${fmtHours(c.hours)}</td><td>${r.transport?'○':''}</td><td>${r.bath?'○':''}</td><td>${c.extraFee?en+' '+c.extraFee.toLocaleString()+'円':''}</td><td style="text-align:right">${c.total.toLocaleString()}円</td></tr>`;
+      hours+=c.hours;wage+=c.wage;transportFee+=c.transportFee;bathFee+=c.bathFee;total+=c.total;
+      rows+=`<tr><td>${r.date.slice(5).replace('-','/')}</td><td>${r.start}〜${r.end}</td><td>${fmtHours(c.hours)}</td><td>${r.transport?'○':''}</td><td>${r.bath?'○':''}</td><td style="text-align:right">${c.total.toLocaleString()}円</td></tr>`;
     });
     html+=`<div class="payslip-card" data-staff-id="${s.id}">
       <div class="ps-hd">
@@ -469,13 +500,12 @@ function renderPayslip(){
         <div><div class="ps-name">${s.name}</div><div class="ps-period">${cy}年${cm}月分　時給${(s.hourlyWage||0).toLocaleString()}円　支払日：${settings.payDay||''}</div></div>
         <button class="btn btn-blue btn-sm force-hide-print" style="margin-left:auto" onclick="printOne('${s.id}')">🖨️ この人だけ印刷</button>
       </div>
-      ${rs.length?`<table class="ps-table"><thead><tr><th>日付</th><th>時間</th><th>勤務</th><th>交通費</th><th>風呂</th><th>その他手当</th><th style="text-align:right">小計</th></tr></thead><tbody>${rows}</tbody></table>
+      ${rs.length?`<table class="ps-table"><thead><tr><th>日付</th><th>時間</th><th>勤務</th><th>交通費</th><th>風呂</th><th style="text-align:right">小計</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="ps-total">
         <span>勤務時間 ${fmtHours(hours)}</span>
         <span>時給計 ${wage.toLocaleString()}円</span>
         <span>交通費 ${transportFee.toLocaleString()}円</span>
         <span>風呂 ${bathFee.toLocaleString()}円</span>
-        ${Object.entries(extraByName).map(([n,v])=>`<span>${n} ${v.toLocaleString()}円</span>`).join('')}
         <span>合計 <b>${total.toLocaleString()}円</b></span>
       </div>`:'<div class="ps-empty">この月の記録はありません</div>'}
     </div>`;
@@ -487,41 +517,23 @@ function isStandalone(){
 }
 let shareFiles=[];
 async function makeSlipImages(staffId){
-  if(typeof html2canvas==='undefined'){alert('明細を作る部品を読み込めませんでした。通信状況を確認してもう一度お試しください。');return;}
-  showToast('📄 明細を作成中...');
+  if(typeof html2canvas==='undefined'){alert('画像を作る部品を読み込めませんでした。通信状況を確認してもう一度お試しください。');return;}
+  showToast('🖼️ 明細を作成中...');
   const cards=[...document.querySelectorAll('.payslip-card')].filter(el=>!staffId||el.dataset.staffId===staffId);
   shareFiles=[];
   const box=document.getElementById('shareImgs');box.innerHTML='';
-  const hasPdf=!!(window.jspdf&&window.jspdf.jsPDF);
-  // A4縦・余白15mmのPDFにする（写真ではなく書類として印刷されるので、切れずに速く印刷できる）
-  const pdf=hasPdf?new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait'}):null;
-  const PW=210,PH=297,M=15,maxW=PW-M*2,maxH=PH-M*2;
   try{
-    let first=true;
     for(const el of cards){
-      const cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',ignoreElements:n=>n.classList&&n.classList.contains('force-hide-print')});
-      const jpg=cv.toDataURL('image/jpeg',0.85);
-      if(pdf){
-        let w=maxW,h=maxW*cv.height/cv.width;
-        if(h>maxH){h=maxH;w=maxH*cv.width/cv.height;}
-        if(!first)pdf.addPage('a4','portrait');
-        pdf.addImage(jpg,'JPEG',M+(maxW-w)/2,M,w,h);
-      }else{
-        const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
-        const nm=((el.querySelector('.ps-name')||{}).textContent||'明細')+'_'+cy+'-'+pad(cm)+'.png';
-        shareFiles.push(new File([blob],nm,{type:'image/png'}));
-      }
-      first=false;
+      const cv=toA4Canvas(await html2canvas(el,{scale:3,backgroundColor:'#ffffff',ignoreElements:n=>n.classList&&n.classList.contains('force-hide-print')}));
+      const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+      const nm=((el.querySelector('.ps-name')||{}).textContent||'明細')+'_'+cy+'-'+pad(cm)+'.png';
+      shareFiles.push(new File([blob],nm,{type:'image/png'}));
       const img=document.createElement('img');
-      img.src=jpg;
+      img.src=URL.createObjectURL(blob);
       img.style.cssText='width:100%;border:1px solid var(--border);border-radius:6px;margin-bottom:8px;background:#fff';
       box.appendChild(img);
     }
-    if(pdf){
-      const who=staffId?((getStaff(staffId).name||'明細')):'全員';
-      shareFiles=[new File([pdf.output('blob')],'給与明細_'+who+'_'+cy+'-'+pad(cm)+'.pdf',{type:'application/pdf'})];
-    }
-  }catch(e){console.error(e);alert('明細の作成に失敗しました: '+e.message);return;}
+  }catch(e){console.error(e);alert('明細画像の作成に失敗しました: '+e.message);return;}
   document.getElementById('shareMod').classList.add('on');
 }
 function doShare(){
@@ -576,6 +588,8 @@ function renderSettingsUI(){
   document.getElementById('setDefStart').value=settings.defStart||'08:00';
   document.getElementById('setDefEnd').value=settings.defEnd||'12:00';
   document.getElementById('setPaper').value=settings.paper||'A4';
+  document.getElementById('setRooms').value=(settings.rooms||[]).join(' ');
+  document.getElementById('setTaskItems').value=(settings.taskItems||[]).join('\n');
   document.getElementById('stfList').innerHTML=staffList.map((s,i)=>`
     <div class="stf-row">
       <div class="stf-dot" style="background:${staffColor(s.id)}"></div>

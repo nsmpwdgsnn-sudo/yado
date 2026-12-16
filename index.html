@@ -536,6 +536,7 @@ td.c.bk:hover{filter:brightness(1.08)}
       <button class="btn btn-out btn-sm" onclick="coMonthlyMv(1)">▶</button>
       <button class="btn btn-red btn-sm" onclick="coMonthlyGoNow()">今月</button>
       <button class="btn btn-gold btn-sm" onclick="window.print()" style="margin-left:auto">🖨️ 印刷</button>
+      <button class="btn btn-out btn-sm" type="button" onclick="copyOkaneNote()">💴 おかねノート用にコピー</button>
     </div>
     <div id="coMonthlySummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px"></div>
     <div id="coMonthlyKirishima" style="margin-bottom:14px"></div>
@@ -2973,6 +2974,55 @@ function coMonthlyMv(n){
   if(coMonthlyM<1){coMonthlyM=12;coMonthlyY--;}else if(coMonthlyM>12){coMonthlyM=1;coMonthlyY++;}
   renderMonthlyCheckout();
 }
+// ===== 💴 おかねノート用にコピー（表示中の月の集計を読み取ってコピーするだけ。データは一切変更しない） =====
+function copyOkaneNote(){
+  const d=window._okaneNote;
+  if(!d||d.y!==coMonthlyY||d.m!==coMonthlyM){alert('集計がまだ表示されていません。月を表示し直してからもう一度押してください。');return;}
+  const toNum=v=>{const n=Math.round(Number(v)||0);return String(n);};
+  const lines=[`おかねノート用 ${d.y}年${d.m}月`];
+  d.items.forEach(([label,val,opt])=>{
+    if(opt==='hideZero'&&!(Number(val)||0))return; // 銀行口座振込は使った月だけ出す
+    lines.push(`${label} ${toNum(val)}`);
+  });
+  const unpaid=(d.items.find(it=>it[0]==='未精算')||[])[1];
+  if(Number(unpaid)||0)lines.push('※未精算あり');
+  okaneCopyText(lines.join('\n'));
+}
+function okaneCopyText(text){
+  const done=()=>showToast('コピーしました');
+  // iPhoneでも確実に動くよう、まず昔ながらの方法で（押した瞬間に）コピーを試す
+  let ok=false;
+  try{
+    const ta=document.createElement('textarea');
+    ta.value=text;
+    ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';
+    document.body.appendChild(ta);
+    ta.focus();ta.select();ta.setSelectionRange(0,text.length);
+    ok=document.execCommand('copy');
+    document.body.removeChild(ta);
+  }catch(e){ok=false;}
+  if(ok){done();return;}
+  // だめなら新しい方法で
+  if(navigator.clipboard&&window.isSecureContext){
+    navigator.clipboard.writeText(text).then(done).catch(()=>okaneShowManual(text));
+  }else{
+    okaneShowManual(text);
+  }
+}
+// どちらも使えない時：文章を表示して、長押しで手動コピーできるようにする
+function okaneShowManual(text){
+  const old=document.getElementById('okaneManual');if(old)old.remove();
+  const box=document.createElement('div');
+  box.id='okaneManual';
+  box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  box.innerHTML='<div style="background:#fff;border-radius:10px;padding:14px;max-width:420px;width:100%">'
+    +'<div style="font-size:13px;margin-bottom:8px">自動でコピーできませんでした。下の文字を長押し→「すべてを選択」→「コピー」してください。</div>'
+    +'<textarea id="okaneManualTa" readonly style="width:100%;height:240px;font-size:16px;font-family:monospace;box-sizing:border-box"></textarea>'
+    +'<div style="text-align:right;margin-top:8px"><button class="btn btn-out btn-sm" type="button" onclick="document.getElementById(\'okaneManual\').remove()">閉じる</button></div></div>';
+  document.body.appendChild(box);
+  const ta=document.getElementById('okaneManualTa');ta.value=text;
+}
 function coMonthlyGoNow(){const n=new Date();coMonthlyY=n.getFullYear();coMonthlyM=n.getMonth()+1;renderMonthlyCheckout();}
 
 function renderMonthlyCheckout(){
@@ -3058,6 +3108,22 @@ function renderMonthlyCheckout(){
       ${sub?`<div style="font-size:10px;color:var(--ink3);margin-top:2px">${sub}</div>`:''}
     </div>`;
   }
+
+  // 【おかねノート用コピー】画面のカードと同じ数字の控え（コピー専用・読み取りのみ）
+  window._okaneNote={y:coMonthlyY,m:coMonthlyM,items:[
+    ['現金',totals.cash],
+    ['楽天ペイ振込',totRakutenPay],
+    ['PayPay振込',totals.paypay],
+    ['d払い振込',totals.dpay],
+    ['銀行口座振込',totals.bank_transfer,'hideZero'],
+    ['補助金振込',totals.subsidy],
+    ['楽天T振込',totals.tr_rakuten],
+    ['じゃらん振込',totals.tr_jalan],
+    ['じゃらんP振込',totals.jalan_point],
+    ['ヤフー振込',totals.tr_yahoo],
+    ['精算済み',totPaid],
+    ['未精算',totUnpaid]
+  ]};
 
   document.getElementById('coMonthlySummary').innerHTML=`
     ${scard('宿泊件数',rows.length+'件','')}
